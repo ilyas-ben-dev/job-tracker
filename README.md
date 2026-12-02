@@ -126,3 +126,58 @@ CRUD op sollicitaties, statusopvolging, bedrijven, filteren/zoeken, (authenticat
 ## 8. Tip — bestandsnaam
 
 Claude Code laadt automatisch een bestand met de naam **`CLAUDE.md`** in de root van de repo. Hernoem of kopieer dit bestand naar `CLAUDE.md` zodat deze afspraken élke sessie automatisch geladen worden.
+
+---
+
+## 9. Voortgang & genomen beslissingen
+
+> Logboek zodat een nieuwe sessie meteen weet waar ik sta. Werk dit bij aan het einde van elke sessie.
+> Controleer altijd ook de echte code en `git status`: die zijn de waarheid.
+
+### Genomen beslissingen
+
+- **Structuur:** nieuwe solution `backend/JobTracker.slnx`, projecten in `backend/src/` (`JobTracker.Domain`, `.Application`, `.Infrastructure`, `.Api`), allemaal `net10.0`.
+- **.NET 10 (LTS)** blijft de versie, ook al is .NET 11 uit (dat is STS). **EF Core-pakketten op 10.x** houden, altijd met `--version` installeren (zonder versie kiest NuGet 11.x → incompatibel).
+- **Database:** SQL Server (SQLEXPRESS). Voor het nieuwe project een **nieuwe databasenaam** (bv. `JobTrackerDb`), zodat de oude `JobTracker`-database en migrations niet botsen.
+- **Authenticatie pas in fase 9:** nu geen `User` en geen `UserId` in het model.
+- **Enum `ApplicationStatus` als tekst opslaan** in de database (EF-conversie in Infrastructure), zodat een nieuwe waarde de bestaande data niet verschuift.
+- **Geen attributen (`[MaxLength]`, `[Required]`) in Domain.** Kolomlengtes en relaties via de **Fluent API** in Infrastructure (`IEntityTypeConfiguration<T>` per entity). Inputvalidatie later op de DTO's in Application.
+- **Oude map `job-tracker-backend/`** blijft als naslag (connection string, oude DbContext) en wordt **verwijderd na fase 2**, in een aparte commit.
+- **Git:** werken op branch `feature/clean-architecture`. Een pull request naar `main` pas als een volledige fase af is en de build lukt. Na elke commit pushen.
+
+### Stand van zaken (2026-12-01)
+
+- ✅ **Fase 0 — Setup** klaar (commit `f3ab9ff`, gemerged via PR #1).
+- ✅ **Fase 1 — Domeinmodel** klaar (commit `34eb5f5`, gemerged via PR #1):
+  - `Enums/ApplicationStatus.cs`: `Wishlist, Applied, Interview, Offer, Hired, Rejected, Withdrawn`
+  - `Entities/Company.cs`: `Id`, `Name` (required), `Website?`, `JobApplications` (`ICollection`, start als `[]`)
+  - `Entities/JobApplication.cs`: `Id`, `JobTitle` (required), `Status`, `ApplicationDate` (`DateOnly?`, leeg bij Wishlist), `Link?`, `CompanyId` (foreign key), `Company` (navigation, `= null!`)
+- 🔄 **Fase 2 — Database & EF Core** bezig:
+  - ✅ Stap 1: pakketten geïnstalleerd (commit `0ab3471`): `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 in **Infrastructure**, `Microsoft.EntityFrameworkCore.Design` 10.0.15 in **Api**. Globale tool `dotnet-ef` 10.0.6.
+  - ✅ Stap 2a: `Persistence/AppDbContext.cs` (commit `ee881ff`).
+  - ✅ Stap 2b: `Persistence/Configurations/` met `CompanyConfiguration` (Name required/150, Website 1000) en `JobApplicationConfiguration` (JobTitle required/150, Link 800, Status als tekst/30, relatie `HasOne(Company).WithMany(JobApplications).HasForeignKey(CompanyId)`). Build OK.
+  - ✅ Stap 2c: `OnModelCreating` met `ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly)` (commit `2597076`). Build OK.
+  - ℹ️ Stap 1 t/m 2c staan al op `main` via PR #2 en PR #3. De rest van fase 2 komt in **PR #4**, pas als de migration werkt.
+  - ✅ Opkuis: `JobApplicationConfiguration` → `internal`, file-scoped namespaces, lege regels weg (2026-12-02).
+  - ⏭️ **Volgende: connection string + DI** (zie hieronder, stap 2).
+- ⚠️ **Open:** waarschuwing NU1903 (`Microsoft.OpenApi` 2.0.0, transitief via `Microsoft.AspNetCore.OpenApi`, kwetsbaarheid met hoge ernst).
+- 🛠️ Editor: overgestapt naar **Visual Studio 2026**. VS 2022 (17.14) ondersteunt .NET 10 niet: builden lukte, maar IntelliSense en quick fixes werkten niet.
+
+### Volgende stappen (fase 2)
+
+1. **Opkuis afwerken:**
+   - [x] `JobApplicationConfiguration` → `internal` (`CompanyConfiguration` is dat al)
+   - [x] File-scoped namespaces in `AppDbContext` en de twee configuraties
+   - [x] Lege `//` en overbodige lege regels weg in `AppDbContext`
+   - [x] Committen (`git add .` vanuit de root, zodat README meegaat) en pushen, **geen PR**
+2. **Connection string** in `Api/appsettings.json` (overnemen uit `job-tracker-backend/appsettings.json`, databasenaam `JobTrackerDb`) + **DbContext registreren** via DI.
+3. **Eerste migration** (`dotnet ef migrations add InitialCreate`, met Infrastructure als project en Api als startup project), migration nalezen (kolomlengtes, Status als `nvarchar`) en `dotnet ef database update`.
+4. Oude map `job-tracker-backend/` verwijderen, alles committen en pushen, **pull request #4 voor de rest van fase 2**.
+
+### Open controlevragen
+
+- In welke laag komen `IJobApplicationRepository` en `JobApplicationRepository` (fase 4), en waarom kan de implementatie niet in Application?
+
+### Begrippen die ik al ken
+
+C# vs .NET vs ASP.NET Core vs EF Core vs SQL Server · enum (en waarom de volgorde van waarden belangrijk is in de database) · `required` vs `?` vs `= null!` · foreign key (`CompanyId`) vs navigation property (`Company`) · one-to-many · `internal` vs `public` · file-scoped namespace · commit vs push, upstream (`-u`), pull request · dependency rule (afhankelijkheden wijzen naar binnen; interface binnen, implementatie in Infrastructure) · EF-conventies vs Fluent API-configuratie · `IEntityTypeConfiguration<T>`, lambda's als property-selector, method chaining · `HasConversion<string>()` · `HasOne/WithMany/HasForeignKey` · DB-limiet = laatste verdedigingslijn, validatie op DTO's · transitieve projectreferenties.
