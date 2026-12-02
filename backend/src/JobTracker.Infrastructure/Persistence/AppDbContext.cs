@@ -1,26 +1,20 @@
 ﻿using JobTracker.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace JobTracker.Infrastructure.Persistence
+namespace JobTracker.Infrastructure.Persistence;
+
+public class AppDbContext : DbContext
 {
-	public class AppDbContext : DbContext
+	public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
 	{
-		public AppDbContext(DbContextOptions<AppDbContext> options): base(options)
-		{
+	}
 
-		}
+	public DbSet<Company> Companies { get; set; }
+	public DbSet<JobApplication> JobApplications { get; set; }
 
-		public DbSet<Company> Companies { get; set; }
-		public DbSet<JobApplication> JobApplications { get; set; }
-
-		protected override void OnModelCreating(ModelBuilder modelBuilder)
-		{
-			//
-			base.OnModelCreating(modelBuilder);
-			modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
-		}
-
-
+	protected override void OnModelCreating(ModelBuilder modelBuilder)
+	{
+		base.OnModelCreating(modelBuilder);
+		modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 	}
 }
-
