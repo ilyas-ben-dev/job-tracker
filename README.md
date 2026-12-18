@@ -142,24 +142,28 @@ Claude Code laadt automatisch een bestand met de naam **`CLAUDE.md`** in de root
 - **Authenticatie pas in fase 9:** nu geen `User` en geen `UserId` in het model.
 - **Enum `ApplicationStatus` als tekst opslaan** in de database (EF-conversie in Infrastructure), zodat een nieuwe waarde de bestaande data niet verschuift.
 - **Geen attributen (`[MaxLength]`, `[Required]`) in Domain.** Kolomlengtes en relaties via de **Fluent API** in Infrastructure (`IEntityTypeConfiguration<T>` per entity). Inputvalidatie later op de DTO's in Application.
-- **Oude map `job-tracker-backend/`** blijft als naslag (connection string, oude DbContext) en wordt **verwijderd na fase 2**, in een aparte commit.
+- **Oude map `job-tracker-backend/`** is verwijderd na fase 2, in een aparte commit (`065cb35`). Terug te vinden in de git-geschiedenis.
 - **Git:** werken op branch `feature/clean-architecture`. Een pull request naar `main` pas als een volledige fase af is en de build lukt. Na elke commit pushen.
 
-### Stand van zaken (2026-12-01)
+### Stand van zaken (2026-12-18)
 
 - ✅ **Fase 0 — Setup** klaar (commit `f3ab9ff`, gemerged via PR #1).
 - ✅ **Fase 1 — Domeinmodel** klaar (commit `34eb5f5`, gemerged via PR #1):
   - `Enums/ApplicationStatus.cs`: `Wishlist, Applied, Interview, Offer, Hired, Rejected, Withdrawn`
   - `Entities/Company.cs`: `Id`, `Name` (required), `Website?`, `JobApplications` (`ICollection`, start als `[]`)
   - `Entities/JobApplication.cs`: `Id`, `JobTitle` (required), `Status`, `ApplicationDate` (`DateOnly?`, leeg bij Wishlist), `Link?`, `CompanyId` (foreign key), `Company` (navigation, `= null!`)
-- 🔄 **Fase 2 — Database & EF Core** bezig:
+- ✅ **Fase 2 — Database & EF Core** klaar (PR #4):
   - ✅ Stap 1: pakketten geïnstalleerd (commit `0ab3471`): `Microsoft.EntityFrameworkCore.SqlServer` 10.0.15 in **Infrastructure**, `Microsoft.EntityFrameworkCore.Design` 10.0.15 in **Api**. Globale tool `dotnet-ef` 10.0.6.
   - ✅ Stap 2a: `Persistence/AppDbContext.cs` (commit `ee881ff`).
   - ✅ Stap 2b: `Persistence/Configurations/` met `CompanyConfiguration` (Name required/150, Website 1000) en `JobApplicationConfiguration` (JobTitle required/150, Link 800, Status als tekst/30, relatie `HasOne(Company).WithMany(JobApplications).HasForeignKey(CompanyId)`). Build OK.
   - ✅ Stap 2c: `OnModelCreating` met `ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly)` (commit `2597076`). Build OK.
-  - ℹ️ Stap 1 t/m 2c staan al op `main` via PR #2 en PR #3. De rest van fase 2 komt in **PR #4**, pas als de migration werkt.
+  - ℹ️ Stap 1 t/m 2c staan al op `main` via PR #2 en PR #3. De rest van fase 2 zit in **PR #4**.
   - ✅ Opkuis: `JobApplicationConfiguration` → `internal`, file-scoped namespaces, lege regels weg (2026-12-02).
-  - ⏭️ **Volgende: connection string + DI** (zie hieronder, stap 2).
+  - ✅ Connection string `DefaultConnection` (database `JobTrackerDb`) in `Api/appsettings.json` + `AddDbContext<AppDbContext>` met `UseSqlServer` rechtstreeks in `Program.cs` (commit `7a3513a`).
+  - ✅ Eerste migration `InitialCreate` in `Infrastructure/Migrations/` en `dotnet ef database update` (2026-12-18). Tabellen `Companies`, `JobApplications`, `__EFMigrationsHistory`. `Status` is `nvarchar(30)`, de foreign key gebruikt **Cascade delete** (een bedrijf verwijderen verwijdert ook de sollicitaties ervan; eventueel later `Restrict` via een nieuwe migration).
+  - ✅ Oude map `job-tracker-backend/` verwijderd (commit `065cb35`); oude database `JobTracker` ook weg.
+- ⏭️ **Volgende: fase 3** (zie roadmap, sectie 5).
+- ⚠️ **Open:** `dotnet-ef` tool (10.0.6) is ouder dan de EF-pakketten (10.0.15): bijwerken met `dotnet tool update -g dotnet-ef --version 10.0.15`.
 - ⚠️ **Open:** waarschuwing NU1903 (`Microsoft.OpenApi` 2.0.0, transitief via `Microsoft.AspNetCore.OpenApi`, kwetsbaarheid met hoge ernst).
 - 🛠️ Editor: overgestapt naar **Visual Studio 2026**. VS 2022 (17.14) ondersteunt .NET 10 niet: builden lukte, maar IntelliSense en quick fixes werkten niet.
 
@@ -170,14 +174,15 @@ Claude Code laadt automatisch een bestand met de naam **`CLAUDE.md`** in de root
    - [x] File-scoped namespaces in `AppDbContext` en de twee configuraties
    - [x] Lege `//` en overbodige lege regels weg in `AppDbContext`
    - [x] Committen (`git add .` vanuit de root, zodat README meegaat) en pushen, **geen PR**
-2. **Connection string** in `Api/appsettings.json` (overnemen uit `job-tracker-backend/appsettings.json`, databasenaam `JobTrackerDb`) + **DbContext registreren** via DI.
-3. **Eerste migration** (`dotnet ef migrations add InitialCreate`, met Infrastructure als project en Api als startup project), migration nalezen (kolomlengtes, Status als `nvarchar`) en `dotnet ef database update`.
-4. Oude map `job-tracker-backend/` verwijderen, alles committen en pushen, **pull request #4 voor de rest van fase 2**.
+2. [x] **Connection string** in `Api/appsettings.json` (overnemen uit `job-tracker-backend/appsettings.json`, databasenaam `JobTrackerDb`) + **DbContext registreren** via DI.
+3. [x] **Eerste migration** (`dotnet ef migrations add InitialCreate`, met Infrastructure als project en Api als startup project), migration nalezen (kolomlengtes, Status als `nvarchar`) en `dotnet ef database update`.
+4. [x] Oude map `job-tracker-backend/` verwijderen, alles committen en pushen, **pull request #4 voor de rest van fase 2**.
 
 ### Open controlevragen
 
+- Waarom staat de connection string in Api (startup project) en niet in Infrastructure, waar de `AppDbContext` staat?
 - In welke laag komen `IJobApplicationRepository` en `JobApplicationRepository` (fase 4), en waarom kan de implementatie niet in Application?
 
 ### Begrippen die ik al ken
 
-C# vs .NET vs ASP.NET Core vs EF Core vs SQL Server · enum (en waarom de volgorde van waarden belangrijk is in de database) · `required` vs `?` vs `= null!` · foreign key (`CompanyId`) vs navigation property (`Company`) · one-to-many · `internal` vs `public` · file-scoped namespace · commit vs push, upstream (`-u`), pull request · dependency rule (afhankelijkheden wijzen naar binnen; interface binnen, implementatie in Infrastructure) · EF-conventies vs Fluent API-configuratie · `IEntityTypeConfiguration<T>`, lambda's als property-selector, method chaining · `HasConversion<string>()` · `HasOne/WithMany/HasForeignKey` · DB-limiet = laatste verdedigingslijn, validatie op DTO's · transitieve projectreferenties.
+C# vs .NET vs ASP.NET Core vs EF Core vs SQL Server · enum (en waarom de volgorde van waarden belangrijk is in de database) · `required` vs `?` vs `= null!` · foreign key (`CompanyId`) vs navigation property (`Company`) · one-to-many · `internal` vs `public` · file-scoped namespace · commit vs push, upstream (`-u`), pull request · dependency rule (afhankelijkheden wijzen naar binnen; interface binnen, implementatie in Infrastructure) · EF-conventies vs Fluent API-configuratie · `IEntityTypeConfiguration<T>`, lambda's als property-selector, method chaining · `HasConversion<string>()` · `HasOne/WithMany/HasForeignKey` · DB-limiet = laatste verdedigingslijn, validatie op DTO's · transitieve projectreferenties · migrations (`Up`/`Down`, model snapshot, `__EFMigrationsHistory`) · `--project` vs `--startup-project` bij `dotnet ef` · Cascade vs Restrict bij een foreign key.
